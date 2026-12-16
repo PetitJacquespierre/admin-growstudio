@@ -351,7 +351,9 @@ export function initSandiaAdmin() {
                 alert("Por favor ingresa un código para el cupón (ej: RUNFREE o PROMO10).");
                 return;
             }
-            await habilitarCuponEnFirestore(rawCodigo, precioUSD, tipo);
+            const selEventoCupones = document.getElementById('select-evento-cupones-sandia');
+            const eventoSlug = (selEventoCupones && selEventoCupones.value !== 'TODOS') ? selEventoCupones.value : 'xmaseasyrun';
+            await habilitarCuponEnFirestore(rawCodigo, precioUSD, tipo, eventoSlug);
             if (inputCuponCodigo) inputCuponCodigo.value = '';
             if (inputCuponPrecio) inputCuponPrecio.value = '0';
             if (boxCrearCupon) boxCrearCupon.style.display = 'none';
@@ -375,9 +377,12 @@ export function initSandiaAdmin() {
                 });
                 const nextNum = maxNum + 1;
                 const nextCodigo = `RUNFREE${nextNum}`;
+                const selEventoCupones = document.getElementById('select-evento-cupones-sandia');
+                const eventoSlug = (selEventoCupones && selEventoCupones.value !== 'TODOS') ? selEventoCupones.value : 'xmaseasyrun';
+                const evMeta = getEventoCuponMeta(eventoSlug);
 
-                if (confirm(`¿Deseas habilitar el cupón ${nextCodigo} como cortesía 100% (0$) para el sorteo?`)) {
-                    await habilitarCuponEnFirestore(nextCodigo, 0, 'REUTILIZABLE');
+                if (confirm(`¿Deseas habilitar el cupón ${nextCodigo} como cortesía 100% (0$) para ${evMeta.nombre}?`)) {
+                    await habilitarCuponEnFirestore(nextCodigo, 0, 'REUTILIZABLE', eventoSlug);
                 }
             } catch (err) {
                 console.error("Error al habilitar RUNFREE:", err);
@@ -414,6 +419,29 @@ export function loadSandiaData() {
 
         // Ordenar en memoria (si no tienen 'orden', usar 0)
         docsArray.sort((a, b) => (a.orden !== undefined ? a.orden : 999) - (b.orden !== undefined ? b.orden : 999));
+
+        const selEventoCupones = document.getElementById('select-evento-cupones-sandia');
+        docsArray.forEach(ev => {
+            const enlace = String(ev.enlace || '').trim();
+            if (enlace.endsWith('.html') && !enlace.startsWith('http')) {
+                const slug = enlace.replace(/\.html$/i, '').toLowerCase();
+                if (!SANDIA_EVENTOS_CUPONES[slug]) {
+                    SANDIA_EVENTOS_CUPONES[slug] = {
+                        slug,
+                        nombre: ev.titulo || slug,
+                        pageUrl: `https://www.sandiaproduction.com/${enlace}`
+                    };
+                    if (selEventoCupones && !selEventoCupones.querySelector(`option[value="${slug}"]`)) {
+                        const opt = document.createElement('option');
+                        opt.value = slug;
+                        opt.textContent = `🏃 ${ev.titulo || slug}`;
+                        const todosOpt = selEventoCupones.querySelector('option[value="TODOS"]');
+                        if (todosOpt) selEventoCupones.insertBefore(opt, todosOpt);
+                        else selEventoCupones.appendChild(opt);
+                    }
+                }
+            }
+        });
 
         docsArray.forEach((ev, index) => {
             const id = ev.id;
@@ -514,6 +542,15 @@ export function loadSandiaData() {
 
     // Cupones de Cortesía (5K Horror Story / Sorteos)
     const tableCuponesBody = document.getElementById('sandia-cupones-tbody');
+    const selectEventoCupones = document.getElementById('select-evento-cupones-sandia');
+    const labelEventoCreacion = document.getElementById('label-evento-cupon-creacion');
+    function actualizarLabelEventoCreacion() {
+        if (!labelEventoCreacion || !selectEventoCupones) return;
+        const slug = selectEventoCupones.value === 'TODOS' ? 'xmaseasyrun' : selectEventoCupones.value;
+        const meta = getEventoCuponMeta(slug);
+        labelEventoCreacion.innerText = `Evento activo para nuevo cupón: ${meta.nombre}`;
+    }
+    actualizarLabelEventoCreacion();
     const inputSearchCupones = document.getElementById('input-search-cupones');
     const selectFiltroEstado = document.getElementById('select-filtro-cupones-estado');
     const badgeCountCupones = document.getElementById('cupones-count-badge');
@@ -536,10 +573,14 @@ export function loadSandiaData() {
         if (!tableCuponesBody) return;
         tableCuponesBody.innerHTML = '';
 
+        const eventoFiltro = selectEventoCupones ? selectEventoCupones.value : 'TODOS';
         const estadoFiltro = selectFiltroEstado ? selectFiltroEstado.value : 'TODOS';
         const filterQuery = (inputSearchCupones ? inputSearchCupones.value.trim().toLowerCase() : '');
 
         const filtrados = allCuponesCache.filter(c => {
+            if (eventoFiltro !== 'TODOS' && inferirEventoCupon(c) !== eventoFiltro) {
+                return false;
+            }
             const estadoCalculado = calcularEstadoCupon(c);
 
             // Filtro por Estado (ACTIVO, PAUSADO, USADO)
@@ -616,7 +657,8 @@ export function loadSandiaData() {
                 atletasRegistradosText = `${c.atleta.nombre || 'Atleta'} <span style="font-size:10px; color:#888;">(C.I. ${c.atleta.cedula || 'N/A'})</span>`;
             }
 
-            const linkVIP = `https://www.sandiaproduction.com/paraguanahorror.html?vip=${id}`;
+            const eventoMeta = getEventoCuponMeta(inferirEventoCupon(c));
+            const linkVIP = `${eventoMeta.pageUrl}?vip=${id}`;
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
@@ -693,6 +735,12 @@ export function loadSandiaData() {
         });
     }
 
+    if (selectEventoCupones) {
+        selectEventoCupones.addEventListener('change', () => {
+            actualizarLabelEventoCreacion();
+            renderCuponesFiltrados();
+        });
+    }
     if (unsubscribeCupones) unsubscribeCupones();
     const qCupones = query(collection(db, "sandia_cupones_horror"));
     unsubscribeCupones = onSnapshot(qCupones, (snapshot) => {
@@ -777,6 +825,7 @@ if (formEditarCupon) {
         const selectTipo = document.getElementById('edit-cupon-tipo');
         const tipo = selectTipo ? selectTipo.value : 'REUTILIZABLE';
         const maxUsos = obtenerMaxUsosCupon(tipo);
+        const meta = getEventoCuponMeta(eventoSlug);
 
         const btnSubmit = formEditarCupon.querySelector('button[type="submit"]');
         if (btnSubmit) {
@@ -820,10 +869,47 @@ if (formEditarCupon) {
     });
 }
 
-async function habilitarCuponEnFirestore(codigo, precioUSD = 0, tipo = 'REUTILIZABLE') {
+const SANDIA_EVENTOS_CUPONES = {
+    xmaseasyrun: {
+        slug: 'xmaseasyrun',
+        nombre: 'XMAS EASY RUN 5K',
+        pageUrl: 'https://www.sandiaproduction.com/xmaseasyrun.html'
+    },
+    paraguanahorror: {
+        slug: 'paraguanahorror',
+        nombre: '5K Paraguaná Horror Story',
+        pageUrl: 'https://www.sandiaproduction.com/paraguanahorror.html'
+    },
+    coffeerun: {
+        slug: 'coffeerun',
+        nombre: 'Coffee Run Terraza',
+        pageUrl: 'https://www.sandiaproduction.com/coffeerun.html'
+    },
+    cumplecarol: {
+        slug: 'cumplecarol',
+        nombre: 'Brilla en la Ruta - Cumpleaños Carol 3K',
+        pageUrl: 'https://www.sandiaproduction.com/cumplecarol.html'
+    }
+};
+
+function inferirEventoCupon(c = {}) {
+    if (c.eventoSlug && SANDIA_EVENTOS_CUPONES[c.eventoSlug]) return c.eventoSlug;
+    const ev = String(c.evento || '').toLowerCase();
+    if (ev.includes('xmas') || ev.includes('xmax') || ev.includes('easy')) return 'xmaseasyrun';
+    if (ev.includes('coffee')) return 'coffeerun';
+    if (ev.includes('carol') || ev.includes('cumple')) return 'cumplecarol';
+    return 'paraguanahorror';
+}
+
+function getEventoCuponMeta(slug) {
+    return SANDIA_EVENTOS_CUPONES[slug] || SANDIA_EVENTOS_CUPONES.xmaseasyrun;
+}
+
+async function habilitarCuponEnFirestore(codigo, precioUSD = 0, tipo = 'REUTILIZABLE', eventoSlug = 'xmaseasyrun') {
     try {
         const idSanitizado = codigo.trim().toUpperCase();
         const maxUsos = obtenerMaxUsosCupon(tipo);
+        const meta = getEventoCuponMeta(eventoSlug);
         await setDoc(doc(db, "sandia_cupones_horror", idSanitizado), {
             codigo: idSanitizado,
             precioUSD: Number(precioUSD),
@@ -834,9 +920,10 @@ async function habilitarCuponEnFirestore(codigo, precioUSD = 0, tipo = 'REUTILIZ
             habilitado: true,
             fechaCreacion: new Date().toISOString(),
             fechaActualizacion: new Date().toISOString(),
-            evento: '5K Paraguaná Horror Story'
+            evento: meta.nombre,
+            eventoSlug: meta.slug
         }, { merge: true });
-        const linkVIP = `https://www.sandiaproduction.com/paraguanahorror.html?vip=${idSanitizado}`;
+        const linkVIP = `${meta.pageUrl}?vip=${idSanitizado}`;
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 await navigator.clipboard.writeText(linkVIP);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plantilla-v7';
+const CACHE_NAME = 'plantilla-v8';
 const urlsToCache = [
   './',
   './index.html',

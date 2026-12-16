@@ -855,9 +855,9 @@
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
                         <div>
                             <h3 style="color: white; margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-                                🎟️ Cupones de Cortesía / Sorteos (100% Free)
+                                🎟️ Cupones &amp; Links VIP por Evento
                             </h3>
-                            <span style="font-size: 11px; color: #aaa;">Control exclusivo para habilitar RUNFREE1, RUNFREE2... o cupones especiales</span>
+                            <span style="font-size: 11px; color: #aaa;">Selecciona un evento para ver, crear y copiar únicamente los cupones de esa carrera</span>
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <button id="btn-quick-habilitar-runfree" class="btn-primary btn-small" style="background: #e62035; border-color: #e62035; font-size: 11px; font-weight: bold;">
@@ -871,6 +871,9 @@
 
                     <!-- CAJA CREAR CUPÓN PERSONALIZADO (INLINE OCULTABLE) -->
                     <div id="box-crear-cupon-sandia" style="display: none; background: rgba(0, 210, 255, 0.05); border: 1px dashed rgba(0, 210, 255, 0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 15px;">
+                        <div id="label-evento-cupon-creacion" style="font-size: 11px; color: var(--brand-cyan); font-weight: 700; margin-bottom: 10px;">
+                            Evento activo: XMAS EASY RUN 5K
+                        </div>
                         <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
                             <div>
                                 <label style="font-size: 11px; color: #ccc; display: block; margin-bottom: 4px;">Código de Cupón:</label>
@@ -907,8 +910,15 @@
                         </div>
                     </div>
 
-                    <!-- BUSCADOR Y ACCIONES DE CUPONES -->
+                    <!-- SELECTOR DE EVENTO + BUSCADOR Y ACCIONES DE CUPONES -->
                     <div style="display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: center;">
+                        <select id="select-evento-cupones-sandia" class="modern-select" style="padding: 7px 12px; font-size: 12px; border-radius: 8px; min-width: 225px; border-color: rgba(0, 210, 255, 0.35);">
+                            <option value="xmaseasyrun" selected>🎄 XMAS EASY RUN 5K (24 Dic)</option>
+                            <option value="paraguanahorror">🎃 5K Paraguaná Horror Story</option>
+                            <option value="coffeerun">☕ Coffee Run Terraza</option>
+                            <option value="cumplecarol">🎂 Cumple Carol 3K</option>
+                            <option value="TODOS">📋 Todos los Eventos</option>
+                        </select>
                         <div style="position: relative; flex: 1; min-width: 200px;">
                             <input type="text" id="input-search-cupones" placeholder="🔍 Buscar cupón por código o atleta..." class="input-modern" style="width: 100%; box-sizing: border-box; padding: 8px 12px; font-size: 12px; border-radius: 8px;">
                         </div>
