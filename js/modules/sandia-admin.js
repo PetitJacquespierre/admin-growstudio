@@ -32,6 +32,7 @@ export const sandiaImagesList = [
 let unsubscribeEventos = null;
 let unsubscribeAliados = null;
 let unsubscribeCupones = null;
+let allCuponesCache = [];
 let currentEventId = null;
 let currentAliadoId = null;
 
@@ -554,7 +555,7 @@ export function loadSandiaData() {
     const inputSearchCupones = document.getElementById('input-search-cupones');
     const selectFiltroEstado = document.getElementById('select-filtro-cupones-estado');
     const badgeCountCupones = document.getElementById('cupones-count-badge');
-    let allCuponesCache = [];
+    // allCuponesCache hoisted to module scope
 
     function calcularEstadoCupon(c) {
         const tipoCupon = c.tipo || 'REUTILIZABLE';
@@ -799,6 +800,8 @@ function abrirModalEditarCupon(cupon) {
     const inputCodigo = document.getElementById('edit-cupon-codigo');
     const inputPrecio = document.getElementById('edit-cupon-precio');
     const selectTipo = document.getElementById('edit-cupon-tipo');
+    const selectEvento = document.getElementById('edit-cupon-evento');
+    const selEventoToolbar = document.getElementById('select-evento-cupones-sandia');
 
     if (!modal) return;
     const idVal = String(cupon.id || cupon.codigo || '').trim().toUpperCase();
@@ -806,6 +809,20 @@ function abrirModalEditarCupon(cupon) {
     if (inputCodigo) inputCodigo.value = idVal;
     if (inputPrecio) inputPrecio.value = cupon.precioUSD !== undefined ? Number(cupon.precioUSD) : 0;
     if (selectTipo) selectTipo.value = cupon.tipo || 'REUTILIZABLE';
+    if (selectEvento) {
+        if (selEventoToolbar) {
+            selectEvento.innerHTML = '';
+            Array.from(selEventoToolbar.options).forEach(opt => {
+                if (opt.value !== 'TODOS') {
+                    const o = document.createElement('option');
+                    o.value = opt.value;
+                    o.textContent = opt.textContent;
+                    selectEvento.appendChild(o);
+                }
+            });
+        }
+        selectEvento.value = inferirEventoCupon(cupon);
+    }
 
     modal.style.display = 'flex';
 }
@@ -825,6 +842,9 @@ if (formEditarCupon) {
         const selectTipo = document.getElementById('edit-cupon-tipo');
         const tipo = selectTipo ? selectTipo.value : 'REUTILIZABLE';
         const maxUsos = obtenerMaxUsosCupon(tipo);
+        const cached = allCuponesCache.find(item => item.id === id);
+        const selectEvento = document.getElementById('edit-cupon-evento');
+        const eventoSlug = (selectEvento && selectEvento.value) ? selectEvento.value : (cached ? inferirEventoCupon(cached) : 'xmaseasyrun');
         const meta = getEventoCuponMeta(eventoSlug);
 
         const btnSubmit = formEditarCupon.querySelector('button[type="submit"]');
@@ -839,10 +859,12 @@ if (formEditarCupon) {
                 precioUSD: Number(precioUSD),
                 tipo: tipo,
                 maxUsos: maxUsos !== null ? Number(maxUsos) : null,
+                evento: meta.nombre,
+                eventoSlug: meta.slug,
                 fechaActualizacion: new Date().toISOString()
             };
 
-            const cached = allCuponesCache.find(item => item.id === id);
+            // cached already resolved above
             const usosActuales = cached ? Number(cached.usosCount !== undefined ? cached.usosCount : (cached.estado === 'USADO' ? 1 : 0)) : 0;
             if (maxUsos === null || usosActuales < maxUsos) {
                 payload.estado = 'HABILITADO';
@@ -852,7 +874,7 @@ if (formEditarCupon) {
             // Usar setDoc con merge: true (mismo método infalible que habilitar y toggle)
             await setDoc(doc(db, "sandia_cupones_horror", id), payload, { merge: true });
 
-            if (window.showToast) window.showToast(`✔ Cupón ${id} actualizado correctamente ($${precioUSD} USD - ${tipo})`);
+            if (window.showToast) window.showToast(`✔ Cupón ${id} actualizado (${meta.nombre} • $${precioUSD} USD)`);
             else alert(`✔ Cupón ${id} actualizado correctamente.`);
 
             const modal = document.getElementById('modal-editar-cupon');
